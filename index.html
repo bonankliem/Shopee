@@ -68,6 +68,7 @@ function cek(){
       const adm = data.localityInfo?.administrative || [];
       const kec = adm.find(a => a.adminLevel === 6)?.name;
       $("info").textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)} (akurasi ±${Math.round(accuracy)} m)`;
+      window.peta && peta(lat, lon);
       if (!kec) return tampil("", "Kecamatan tidak terbaca", "Coba cek ulang di tempat terbuka.");
       const kota = adm.filter(a => a.adminLevel === 5).map(a => a.name).join(" ");
       const cocok = items.find(i => norm(i.nama) === norm(kec) && norm(kota).includes(norm(i.kota)));
@@ -85,6 +86,46 @@ function cek(){
 }
 $("cek").onclick = cek;
 cek();
+</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(() => {
+const TITIK = {"Cengkareng":[-6.149,106.735],"Grogol Petamburan":[-6.162,106.788],"Kalideres":[-6.140,106.705],"Kebon Jeruk":[-6.192,106.770],"Kembangan":[-6.187,106.739],"Taman Sari":[-6.145,106.818],"Tambora":[-6.147,106.806],"Gambir":[-6.171,106.818],"Sawah Besar":[-6.155,106.833],"Tanah Abang":[-6.205,106.810],"Cempaka Putih":[-6.181,106.869],"Setia Budi":[-6.219,106.830],"Mampang Prapatan":[-6.250,106.822],"Pademangan":[-6.133,106.838],"Penjaringan":[-6.126,106.782],"Tanjung Priok":[-6.132,106.872],"Kosambi":[-6.085,106.695],"Sukaraja":[-6.570,106.840]};
+const rute = i => "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(`Kecamatan ${i.nama}, ${i.kota}`);
+const kotak = document.createElement("div");
+kotak.style.cssText = "height:340px;border-radius:12px;margin:12px 0";
+const judul = document.createElement("p");
+judul.textContent = "Tujuan terdekat (jarak garis lurus)";
+const daftar = document.createElement("div");
+$("info").after(kotak, judul, daftar);
+let map, saya;
+if (window.L) {
+  map = L.map(kotak).setView([-6.17,106.8], 11);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {attribution:"© OpenStreetMap"}).addTo(map);
+  items.forEach(i => L.circleMarker(TITIK[i.nama], {radius:8, color:"#12714a", fillOpacity:.8}).addTo(map)
+    .bindPopup(`<b>${i.nama}</b><br><a href="${rute(i)}" target="_blank">Rute ke sini</a>`));
+} else kotak.textContent = "Peta gagal dimuat.";
+window.peta = (lat, lon) => {
+  if (map) {
+    saya?.remove();
+    saya = L.circleMarker([lat,lon], {radius:10, color:"#1565ff", fillOpacity:1}).addTo(map).bindPopup("Posisi saya");
+    map.setView([lat,lon], 12);
+  }
+  const km = i => L_jarak(lat, lon, ...TITIK[i.nama]);
+  daftar.replaceChildren(...[...items].sort((a,b) => km(a)-km(b)).map(i => {
+    const a = document.createElement("a");
+    a.href = rute(i); a.target = "_blank";
+    a.textContent = `${i.nama} (±${km(i).toFixed(1)} km): rute`;
+    a.style.cssText = "display:block;padding:10px;margin:6px 0;border-radius:10px;background:var(--card);color:var(--fg)";
+    return a;
+  }));
+};
+function L_jarak(a,b,c,d){
+  const r = Math.PI/180;
+  return 12742*Math.asin(Math.sqrt(Math.sin((c-a)*r/2)**2 + Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2));
+}
+})();
 </script>
 </body>
 </html>
