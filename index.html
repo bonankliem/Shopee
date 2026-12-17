@@ -22,7 +22,7 @@ small{color:var(--c)}
 </head>
 <body>
 <main>
-<small>Versi 2 (dengan peta)</small>
+<small>Versi 3</small>
 <div id="status" aria-live="polite"><h1 id="judul">Mencari posisi…</h1><p id="ket">Izinkan akses lokasi.</p></div>
 <button id="cek">Cek ulang posisi</button>
 <small id="info"></small>
@@ -69,6 +69,7 @@ function cek(){
       const adm = data.localityInfo?.administrative || [];
       const kec = adm.find(a => a.adminLevel === 6)?.name;
       $("info").textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)} (akurasi ±${Math.round(accuracy)} m)`;
+      window.posisi = [lat, lon];
       window.peta && peta(lat, lon);
       if (!kec) return tampil("", "Kecamatan tidak terbaca", "Coba cek ulang di tempat terbuka.");
       const kota = adm.filter(a => a.adminLevel === 5).map(a => a.name).join(" ");
@@ -104,8 +105,10 @@ let map, saya;
 if (window.L) {
   map = L.map(kotak).setView([-6.17,106.8], 11);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {attribution:"© OpenStreetMap"}).addTo(map);
-  items.forEach(i => L.circleMarker(TITIK[i.nama], {radius:8, color:"#12714a", fillOpacity:.8}).addTo(map)
-    .bindPopup(`<b>${i.nama}</b><br><a href="${rute(i)}" target="_blank">Rute ke sini</a>`));
+  const titik = new Map();
+  items.forEach(i => titik.set(i, L.circleMarker(TITIK[i.nama], {radius:8, color:"#12714a", fillOpacity:.8}).addTo(map)
+    .bindPopup(`<b>${i.nama}</b><br><a href="${rute(i)}" target="_blank">Rute ke sini</a>`)));
+  arsir(titik);
 } else kotak.textContent = "Peta gagal dimuat.";
 window.peta = (lat, lon) => {
   if (map) {
@@ -122,10 +125,34 @@ window.peta = (lat, lon) => {
     return a;
   }));
 };
+async function arsir(titik){
+  for (const i of items) {
+    const kunci = "batas:" + i.nama;
+    let geo;
+    try { geo = JSON.parse(localStorage.getItem(kunci)); } catch {}
+    if (!geo) {
+      try {
+        const nama = i.nama === "Setia Budi" ? "Setiabudi" : i.nama;
+        const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&polygon_geojson=1&polygon_threshold=0.0003&countrycodes=id&q=" + encodeURIComponent(`${nama}, ${i.kota}`));
+        const luas = x => (x.boundingbox[1]-x.boundingbox[0]) * (x.boundingbox[3]-x.boundingbox[2]);
+        geo = (await r.json()).filter(x => x.type === "administrative" && x.geojson?.type.includes("Polygon") && norm(x.name) === norm(nama)).sort((a,b) => luas(b)-luas(a))[0]?.geojson;
+        if (geo) try { localStorage.setItem(kunci, JSON.stringify(geo)); } catch {}
+      } catch {}
+      await new Promise(ok => setTimeout(ok, 1100));
+    }
+    if (geo) {
+      titik.get(i).remove();
+      L.geoJSON(geo, {style:{color:"#0b7a3e", weight:2, fillColor:"#1db863", fillOpacity:.45}})
+        .bindPopup(`<b>${i.nama}</b><br><a href="${rute(i)}" target="_blank">Rute ke sini</a>`).addTo(map);
+      saya?.bringToFront();
+    }
+  }
+}
 function L_jarak(a,b,c,d){
   const r = Math.PI/180;
   return 12742*Math.asin(Math.sqrt(Math.sin((c-a)*r/2)**2 + Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2));
 }
+if (window.posisi) peta(...window.posisi);
 })();
 </script>
 </body>
